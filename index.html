@@ -212,8 +212,8 @@ function show(id){["setup","live","done"].forEach(x=>$(x).classList.toggle("hide
 async function startCam(){
   try{
     if(qr){try{await qr.stop()}catch(e){}}
-    qr=new Html5Qrcode("reader");
-    await qr.start({facingMode:facing},{fps:10,qrbox:{width:240,height:240}},t=>{const id=parseId(t);id?handleId(id,false):(S&&S.open&&flash("bad","Not a student card",String(t).slice(0,40)))},()=>{});
+    qr=new Html5Qrcode("reader",{useBarCodeDetectorIfSupported:true,formatsToSupport:[Html5QrcodeSupportedFormats.QR_CODE],verbose:false});
+    await qr.start({facingMode:facing},{fps:15,aspectRatio:1,videoConstraints:{facingMode:facing,width:{ideal:1920},height:{ideal:1080}}},t=>{const id=parseId(t);id?handleId(id,false):(S&&S.open&&flash("bad","Not a student card",String(t).slice(0,40)))},()=>{});
   }catch(e){
     const msg=(e&&(e.name||e.message))?String(e.name||"")+" "+String(e.message||e):String(e);
     $("reader").innerHTML='<p style="color:#fff;padding:14px">Live camera failed: '+msg.replace(/</g,"&lt;")+'<br><br>Use the Scan from photo button below, or the manual ID box.</p>';
