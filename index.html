@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Attendance Scanner</title>
+<style>
+:root{--bg:#f3f5f4;--sf:#fff;--tx:#17201c;--mu:#62706a;--bd:#d9dfdc;--ok:#166534;--okb:#d7f5e1;--bad:#991b1b;--badb:#fde2e2;--wn:#92400e;--wnb:#fdecc8;--ac:#0f5c4a;--act:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1512;--sf:#18211d;--tx:#e8efec;--mu:#9aaaa3;--bd:#2a3731;--ok:#86efac;--okb:#12361f;--bad:#fca5a5;--badb:#3d1717;--wn:#fcd34d;--wnb:#3b2d0c;--ac:#4ade80;--act:#08210f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1512;--sf:#18211d;--tx:#e8efec;--mu:#9aaaa3;--bd:#2a3731;--ok:#86efac;--okb:#12361f;--bad:#fca5a5;--badb:#3d1717;--wn:#fcd34d;--wnb:#3b2d0c;--ac:#4ade80;--act:#08210f;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:560px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0 2px}h2{font-size:17px;margin:18px 0 8px}
+p.s{color:var(--mu);margin:0 0 12px;font-size:14px}
+.box{background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px}
+textarea,input{width:100%;font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:10px}
+textarea{min-height:130px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button{font:inherit;font-weight:600;border:1px solid var(--bd);background:var(--sf);color:var(--tx);border-radius:8px;padding:11px 14px;cursor:pointer}
+button.p{background:var(--ac);color:var(--act);border-color:var(--ac)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+.hide{display:none}
+#reader{width:100%;border-radius:10px;overflow:hidden;background:#000;min-height:120px}
+#res{border-radius:12px;padding:18px 14px;margin:12px 0;text-align:center;background:var(--sf);border:2px solid var(--bd);min-height:130px;display:flex;flex-direction:column;justify-content:center;transition:background .15s}
+#res .n{font-size:clamp(28px,9vw,44px);font-weight:800;line-height:1.1;overflow-wrap:anywhere}
+#res .m{font-size:15px;margin-top:6px}
+#res.ok{background:var(--okb);border-color:var(--ok);color:var(--ok)}
+#res.bad{background:var(--badb);border-color:var(--bad);color:var(--bad)}
+#res.wn{background:var(--wnb);border-color:var(--wn);color:var(--wn)}
+.stats{display:flex;gap:8px}.stats div{flex:1;text-align:center}
+.stats b{display:block;font-size:26px}.stats span{font-size:13px;color:var(--mu)}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--bd);font-size:15px}
+li:last-child{border:0}li small{color:var(--mu);white-space:nowrap}
+.tag{font-size:12px;font-weight:700;color:var(--wn)}
+.err{color:var(--bad);font-size:14px;margin:6px 0}
+</style>
+</head>
+<body>
+<main>
+
+<section id="setup">
+  <h1>Attendance scanner</h1>
+  <p class="s">Paste the class list, then start a session. The list stays on this phone.</p>
+  <div class="box">
+    <label for="csv"><b>Class list</b> (one student per line: id,name)</label>
+    <textarea id="csv" spellcheck="false" placeholder="232331223003,Test Student"></textarea>
+    <div class="row" style="margin-top:8px">
+      <input type="file" id="file" accept=".csv,.txt" style="flex:1">
+    </div>
+    <p class="s" id="cnt" style="margin:8px 0 0"></p>
+  </div>
+  <div class="box">
+    <div class="row">
+      <label for="win" style="flex:1">Scanning window (minutes)</label>
+      <input id="win" type="number" min="1" max="180" value="10" style="width:90px">
+    </div>
+  </div>
+  <button class="p" id="start" style="width:100%">Start session</button>
+  <div id="serr" class="err"></div>
+</section>
+
+<section id="live" class="hide">
+  <div class="row" style="justify-content:space-between">
+    <h1 style="margin:0">Scanning</h1>
+    <span id="clock" class="s" style="margin:0"></span>
+  </div>
+  <div id="reader"></div>
+  <div class="row" style="margin:8px 0">
+    <button id="flip">Switch camera</button>
+    <button id="photo">Scan from photo</button>
+    <input type="file" id="pfile" accept="image/*" capture="environment" class="hide">
+    <button id="close" style="margin-left:auto">Close session</button>
+  </div>
+  <div id="res"><div class="n">Ready</div><div class="m">Hold a student card in front of the camera</div></div>
+  <div class="box stats">
+    <div><b id="np">0</b><span>present</span></div>
+    <div><b id="nt">0</b><span>in class list</span></div>
+    <div><b id="nl">0</b><span>late</span></div>
+  </div>
+  <div class="box">
+    <label for="man"><b>No card?</b> Enter the student ID</label>
+    <div class="row" style="margin-top:6px">
+      <input id="man" inputmode="numeric" placeholder="232331223003" style="flex:1">
+      <button id="addman">Add</button>
+    </div>
+  </div>
+  <h2>Scans</h2>
+  <div class="box"><ul id="list"></ul></div>
+</section>
+
+<section id="done" class="hide">
+  <h1>Session summary</h1>
+  <div class="box stats">
+    <div><b id="dp">0</b><span>present</span></div>
+    <div><b id="da">0</b><span>absent</span></div>
+    <div><b id="dl">0</b><span>late</span></div>
+  </div>
+  <h2>Absent</h2>
+  <div class="box"><ul id="abs"></ul></div>
+  <h2>Export</h2>
+  <div class="box">
+    <textarea id="out" readonly></textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="p" id="copy">Copy CSV</button>
+      <button id="dl_">Download CSV</button>
+      <button id="again" style="margin-left:auto">New session</button>
+    </div>
+    <p class="s" id="cmsg" style="margin:8px 0 0"></p>
+  </div>
+</section>
+
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let roster={},order=[],S=null,qr=null,facing="environment",last={id:null,t:0},tick=null,flashT=null;
+const store={
+  get(k){try{return localStorage.getItem(k)}catch(e){return null}},
+  set(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+};
+const hhmmss=t=>new Date(t).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"});
+
+function parseCsv(txt){
+  const r={},o=[];
+  txt.split(/\r?\n/).forEach(l=>{
+    l=l.trim(); if(!l) return;
+    const i=l.search(/[,;\t]/); if(i<0) return;
+    const id=l.slice(0,i).trim().replace(/^"|"$/g,"");
+    const name=l.slice(i+1).trim().replace(/^"|"$/g,"");
+    if(/^\d{4,}$/.test(id)&&name&&!r[id]){r[id]=name;o.push(id)}
+  });
+  return {r,o};
+}
+function refreshCount(){
+  const p=parseCsv($("csv").value);
+  $("cnt").textContent=p.o.length?p.o.length+" students loaded":"No valid lines yet";
+  store.set("att_roster",$("csv").value);
+}
+$("csv").value=store.get("att_roster")||"232331223003,Test Student";
+$("csv").addEventListener("input",refreshCount);refreshCount();
+$("file").addEventListener("change",e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const rd=new FileReader();
+  rd.onload=()=>{$("csv").value=String(rd.result);refreshCount()};
+  rd.readAsText(f);
+});
+
+function parseId(t){
+  let m=String(t).match(/\/check\/(\d+)/); if(m) return m[1];
+  m=String(t).trim().match(/^\d{4,}$/); return m?m[0]:null;
+}
+function beep(f,d){
+  try{
+    const c=new (window.AudioContext||window.webkitAudioContext)();
+    const o=c.createOscillator(),g=c.createGain();
+    o.frequency.value=f;g.gain.value=.15;o.connect(g);g.connect(c.destination);
+    o.start();setTimeout(()=>{o.stop();c.close()},d);
+  }catch(e){}
+}
+function flash(cls,name,msg){
+  const r=$("res");r.className=cls;
+  r.innerHTML="";
+  const a=document.createElement("div");a.className="n";a.textContent=name;
+  const b=document.createElement("div");b.className="m";b.textContent=msg;
+  r.append(a,b);
+  if(navigator.vibrate)try{navigator.vibrate(cls==="ok"?60:[80,60,80])}catch(e){}
+  beep(cls==="ok"?880:cls==="wn"?660:220,cls==="ok"?120:300);
+  clearTimeout(flashT);
+  flashT=setTimeout(()=>{r.className="";r.innerHTML='<div class="n">Ready</div><div class="m">Hold a student card in front of the camera</div>'},3500);
+}
+function handleId(id,manual){
+  if(!S||!S.open) return;
+  const now=Date.now();
+  if(!manual&&last.id===id&&now-last.t<4000){last.t=now;return}
+  last={id,t:now};
+  const name=roster[id];
+  if(!name){flash("bad","Unknown ID",id+" is not in the class list");return}
+  const dup=S.scans.find(s=>s.id===id);
+  if(dup){flash("bad",name,"Already scanned at "+hhmmss(dup.t));return}
+  const late=now>S.start+S.win*60000;
+  S.scans.push({id,name,t:now,late,manual:!!manual});
+  save();render();
+  flash(late?"wn":"ok",name,late?"Marked present (late)":"Present");
+}
+function render(){
+  $("np").textContent=S.scans.length;
+  $("nt").textContent=order.length;
+  $("nl").textContent=S.scans.filter(s=>s.late).length;
+  const ul=$("list");ul.innerHTML="";
+  S.scans.slice().reverse().forEach(s=>{
+    const li=document.createElement("li");
+    const a=document.createElement("span");a.textContent=s.name;
+    if(s.late||s.manual){
+      const t=document.createElement("span");t.className="tag";
+      t.textContent=" "+[s.late?"late":"",s.manual?"manual":""].filter(Boolean).join(", ");a.append(t);
+    }
+    const b=document.createElement("small");b.textContent=hhmmss(s.t);
+    li.append(a,b);ul.append(li);
+  });
+}
+function save(){store.set("att_session",JSON.stringify(S))}
+function updClock(){
+  if(!S) return;
+  const left=S.start+S.win*60000-Date.now();
+  $("clock").textContent=left>0?Math.floor(left/60000)+":"+String(Math.floor(left/1000)%60).padStart(2,"0")+" left":"late scans flagged";
+}
+function show(id){["setup","live","done"].forEach(x=>$(x).classList.toggle("hide",x!==id))}
+
+async function startCam(){
+  try{
+    if(qr){try{await qr.stop()}catch(e){}}
+    qr=new Html5Qrcode("reader");
+    await qr.start({facingMode:facing},{fps:10,qrbox:{width:240,height:240}},t=>{const id=parseId(t);id?handleId(id,false):(S&&S.open&&flash("bad","Not a student card",String(t).slice(0,40)))},()=>{});
+  }catch(e){
+    const msg=(e&&(e.name||e.message))?String(e.name||"")+" "+String(e.message||e):String(e);
+    $("reader").innerHTML='<p style="color:#fff;padding:14px">Live camera failed: '+msg.replace(/</g,"&lt;")+'<br><br>Use the Scan from photo button below, or the manual ID box.</p>';
+  }
+}
+async function stopCam(){if(qr){try{await qr.stop()}catch(e){}qr=null}}
+
+$("start").onclick=()=>{
+  const p=parseCsv($("csv").value);
+  if(!p.o.length){$("serr").textContent="Add at least one line like 232331223003,Student Name";return}
+  $("serr").textContent="";
+  roster=p.r;order=p.o;
+  S={start:Date.now(),win:Math.max(1,parseInt($("win").value)||10),scans:[],open:true};
+  save();show("live");render();updClock();
+  clearInterval(tick);tick=setInterval(updClock,1000);
+  startCam();
+};
+$("photo").onclick=()=>$("pfile").click();
+$("pfile").onchange=async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f) return;
+  try{
+    const h=new Html5Qrcode("reader",false);
+    const t=await h.scanFile(f,false);
+    const id=parseId(t);
+    id?handleId(id,true):flash("bad","Not a student card",String(t).slice(0,40));
+  }catch(err){flash("bad","No QR found in photo","Move closer and try again")}
+};
+$("flip").onclick=()=>{facing=facing==="environment"?"user":"environment";startCam()};
+$("addman").onclick=()=>{const id=$("man").value.trim();if(id){handleId(id,true);$("man").value=""}};
+$("close").onclick=async()=>{
+  S.open=false;save();clearInterval(tick);await stopCam();
+  const abs=order.filter(id=>!S.scans.some(s=>s.id===id));
+  $("dp").textContent=S.scans.length;$("da").textContent=abs.length;
+  $("dl").textContent=S.scans.filter(s=>s.late).length;
+  const ul=$("abs");ul.innerHTML="";
+  if(!abs.length){const li=document.createElement("li");li.textContent="Everyone was present";ul.append(li)}
+  abs.forEach(id=>{const li=document.createElement("li");const a=document.createElement("span");a.textContent=roster[id];const b=document.createElement("small");b.textContent=id;li.append(a,b);ul.append(li)});
+  const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+  const rows=["id,name,status,time"];
+  order.forEach(id=>{const s=S.scans.find(x=>x.id===id);rows.push([id,q(roster[id]),s?(s.late?"late":"present"):"absent",s?hhmmss(s.t):""].join(","))});
+  $("out").value=rows.join("\n");
+  show("done");
+};
+$("copy").onclick=async()=>{
+  try{await navigator.clipboard.writeText($("out").value);$("cmsg").textContent="Copied. Paste it into a spreadsheet."}
+  catch(e){$("out").select();$("cmsg").textContent="Select the text above and copy it."}
+};
+$("dl_").onclick=()=>{
+  try{
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([$("out").value],{type:"text/csv"}));
+    a.download="attendance-"+new Date().toISOString().slice(0,10)+".csv";
+    document.body.append(a);a.click();a.remove();
+    $("cmsg").textContent="If nothing downloaded, use Copy CSV instead.";
+  }catch(e){$("cmsg").textContent="Download is blocked here. Use Copy CSV."}
+};
+$("again").onclick=()=>{S=null;show("setup")};
+</script>
+</body>
+</html>
